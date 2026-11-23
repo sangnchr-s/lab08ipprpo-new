@@ -1,0 +1,84 @@
+{
+  "uid": "autoservice-monitoring",
+  "title": "Мониторинг автосервиса",
+  "tags": ["autoservice", "lab06"],
+  "schemaVersion": 41,
+  "version": 1,
+  "timezone": "browser",
+  "refresh": "5s",
+  "time": { "from": "now-5m", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Всего попыток",
+      "gridPos": { "x": 0, "y": 0, "w": 8, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "lab06-prometheus" },
+      "targets": [
+        { "expr": "application_operations_total{job=\"autoservice\"}", "instant": true, "range": false, "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "decimals": 0, "color": { "mode": "fixed", "fixedColor": "blue" } } },
+      "options": { "colorMode": "value", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Успешные операции",
+      "gridPos": { "x": 8, "y": 0, "w": 8, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "lab06-prometheus" },
+      "targets": [
+        { "expr": "application_operations_success_total{job=\"autoservice\"}", "instant": true, "range": false, "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "decimals": 0, "color": { "mode": "fixed", "fixedColor": "green" } } },
+      "options": { "colorMode": "value", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Ошибочные операции",
+      "gridPos": { "x": 16, "y": 0, "w": 8, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "lab06-prometheus" },
+      "targets": [
+        { "expr": "application_operations_error_total{job=\"autoservice\"}", "instant": true, "range": false, "refId": "A" }
+      ],
+      "fieldConfig": { "defaults": { "decimals": 0, "color": { "mode": "fixed", "fixedColor": "red" } } },
+      "options": { "colorMode": "value", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Создание заказов во времени",
+      "gridPos": { "x": 0, "y": 5, "w": 24, "h": 10 },
+      "datasource": { "type": "prometheus", "uid": "lab06-prometheus" },
+      "targets": [
+        { "expr": "application_operations_total{job=\"autoservice\"}", "range": true, "legendFormat": "Всего", "refId": "A" },
+        { "expr": "application_operations_success_total{job=\"autoservice\"}", "range": true, "legendFormat": "Успешно", "refId": "B" },
+        { "expr": "application_operations_error_total{job=\"autoservice\"}", "range": true, "legendFormat": "Ошибки", "refId": "C" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "min": 0,
+          "custom": { "lineInterpolation": "stepAfter", "lineWidth": 2 }
+        }
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Заказы автосервиса по результату",
+      "gridPos": { "x": 0, "y": 15, "w": 24, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "lab06-prometheus" },
+      "targets": [
+        { "expr": "autoservice_orders_total{job=\"autoservice\",result=\"success\"}", "instant": true, "range": false, "legendFormat": "Создано", "refId": "A" },
+        { "expr": "autoservice_orders_total{job=\"autoservice\",result=\"error\"}", "instant": true, "range": false, "legendFormat": "Отклонено", "refId": "B" }
+      ],
+      "fieldConfig": { "defaults": { "decimals": 0 } },
+      "options": { "colorMode": "none", "graphMode": "none", "textMode": "value_and_name", "orientation": "horizontal" }
+    }
+  ]
+}

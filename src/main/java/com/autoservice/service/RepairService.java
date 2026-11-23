@@ -3,6 +3,9 @@ package com.autoservice.service;
 import com.autoservice.model.RepairOrder;
 import com.autoservice.model.RepairStatus;
 import com.autoservice.repository.RepairRepository;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -11,12 +14,41 @@ public class RepairService {
     private static final Logger log = LoggerFactory.getLogger(RepairService.class);
 
     private final RepairRepository repairRepository;
+    private final Counter operations;
+    private final Counter successfulOperations;
+    private final Counter failedOperations;
+    private final Counter successfulOrders;
+    private final Counter failedOrders;
 
     public RepairService(RepairRepository repairRepository) {
+        this(repairRepository, new SimpleMeterRegistry());
+    }
+
+    public RepairService(RepairRepository repairRepository, MeterRegistry registry) {
         this.repairRepository = repairRepository;
+        operations = registry.counter("application.operations");
+        successfulOperations = registry.counter("application.operations.success");
+        failedOperations = registry.counter("application.operations.error");
+        successfulOrders = registry.counter("autoservice.orders", "result", "success");
+        failedOrders = registry.counter("autoservice.orders", "result", "error");
     }
 
     public RepairOrder createOrder(RepairOrder order) {
+        try {
+            RepairOrder createdOrder = saveNewOrder(order);
+            successfulOperations.increment();
+            successfulOrders.increment();
+            return createdOrder;
+        } catch (RuntimeException exception) {
+            failedOperations.increment();
+            failedOrders.increment();
+            throw exception;
+        } finally {
+            operations.increment();
+        }
+    }
+
+    private RepairOrder saveNewOrder(RepairOrder order) {
         if (order == null || order.getCar() == null) {
             log.error("Ошибка создания заказа: не указан заказ или автомобиль");
             throw new IllegalArgumentException("Заказ и автомобиль должны быть указаны");

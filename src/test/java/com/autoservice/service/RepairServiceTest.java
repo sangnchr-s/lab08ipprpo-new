@@ -5,6 +5,7 @@ import com.autoservice.model.Customer;
 import com.autoservice.model.RepairOrder;
 import com.autoservice.model.RepairStatus;
 import com.autoservice.repository.InMemoryRepairRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -110,5 +111,22 @@ class RepairServiceTest {
         RepairService service = newService();
 
         assertThrows(IllegalArgumentException.class, () -> service.createOrder(null));
+    }
+
+    @Test
+    void countsSuccessfulAndFailedOrderCreation() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        RepairService service = new RepairService(new InMemoryRepairRepository(), registry);
+
+        service.createOrder(newOrder());
+        service.getOrder("o1");
+        assertThrows(IllegalStateException.class, () -> service.createOrder(newOrder()));
+        assertThrows(IllegalArgumentException.class, () -> service.createOrder(null));
+
+        assertEquals(3.0, registry.get("application.operations").counter().count());
+        assertEquals(1.0, registry.get("application.operations.success").counter().count());
+        assertEquals(2.0, registry.get("application.operations.error").counter().count());
+        assertEquals(1.0, registry.get("autoservice.orders").tag("result", "success").counter().count());
+        assertEquals(2.0, registry.get("autoservice.orders").tag("result", "error").counter().count());
     }
 }

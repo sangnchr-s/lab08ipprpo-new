@@ -1,6 +1,10 @@
 pipeline {
     agent any
 
+    options {
+        skipDefaultCheckout(true)
+    }
+
     environment {
         PATH = "/opt/homebrew/bin:/opt/homebrew/opt/openjdk@21/bin:${env.PATH}"
     }
@@ -14,25 +18,31 @@ pipeline {
 
         stage('Build') {
             steps {
-                sh 'mvn compile'
+                sh 'mvn -B clean compile'
             }
         }
 
         stage('Static Analysis') {
             steps {
-                sh 'mvn checkstyle:check'
+                sh 'mvn -B checkstyle:check'
             }
         }
 
         stage('Test') {
             steps {
-                sh 'mvn test'
+                sh 'mvn -B test'
+            }
+            post {
+                always {
+                    junit 'target/surefire-reports/TEST-*.xml'
+                }
             }
         }
 
         stage('Package') {
             steps {
-                sh 'mvn package -DskipTests'
+                sh 'mvn -B package -DskipTests'
+                archiveArtifacts artifacts: 'target/auto-service-1.0-SNAPSHOT.jar', fingerprint: true
             }
         }
     }
