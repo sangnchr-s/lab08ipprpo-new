@@ -31,7 +31,8 @@ public class MonitoringApplication {
         server.createContext("/metrics", exchange -> { // регистриуем маршрут exchange - все что прислал клиент
             try (exchange) {
                 if (matches(exchange, "/metrics", "GET")) {
-                    send(exchange, 200, "text/plain; version=0.0.4; charset=utf-8", registry.scrape()); // будет обходить весь реестр метрик, собирать актуальные значения со всех счетчиков и давать текст
+                    // будет обходить весь реестр метрик, собирать актуальные значения со всех счетчиков и давать текст
+                    send(exchange, 200, "text/plain; version=0.0.4; charset=utf-8", registry.scrape());
                 }
             }
         });

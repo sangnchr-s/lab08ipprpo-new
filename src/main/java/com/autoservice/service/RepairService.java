@@ -24,12 +24,17 @@ public class RepairService {
         this(repairRepository, new SimpleMeterRegistry());
     }
 
-    public RepairService(RepairRepository repairRepository, MeterRegistry registry) { // MeterRegistry registry - реестр куда все классы программы записывают свою метрики 
+    // MeterRegistry registry - реестр куда все классы программы записывают свою метрики
+    public RepairService(RepairRepository repairRepository, MeterRegistry registry) {
         this.repairRepository = repairRepository;
-        // В библиотеке Micrometer создание счётчика разделено на два этапа: сначала ты собираешь черновик с настройками, а затем превращаешь его в рабочий счётчик.
-        operations = Counter.builder("application.operations") // создаем черновик с настройкаим и в него по цепочке слаживаю парметры счетчика 
-                .description("Все попытки создать заказ, включая ошибки.") // описание: что именно он будет считать 
-                .register(registry); // берет все настройки из черновика, создает объект типа Counter и записывает в переменную operations
+        // В библиотеке Micrometer создание счётчика разделено на два этапа:
+        // сначала ты собираешь черновик с настройками, а затем превращаешь его в рабочий счётчик.
+        // создаем черновик с настройкаим и в него по цепочке слаживаю парметры счетчика
+        operations = Counter.builder("application.operations")
+                // описание: что именно он будет считать
+                .description("Все попытки создать заказ, включая ошибки.")
+                // берет все настройки из черновика, создает объект типа Counter и записывает в переменную operations
+                .register(registry);
         successfulOperations = Counter.builder("application.operations.success")
                 .description("Попытки, после которых заказ сохранился.")
                 .register(registry);
