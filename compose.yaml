@@ -1,46 +1,66 @@
-name: ipprpo-lab06
+name: ipprpo-lab06 # Имя всего проекта в Docker (автоматически объединяет все 3 контейнера в одну общую сеть)
 
 services:
+  # 1. НАШЕ JAVA-ПРИЛОЖЕНИЕ (источник метрик)
   app:
-    image: eclipse-temurin:21-jre
+    image: eclipse-temurin:21-jre # Образ с Java 21 для запуска скомпилированного jar-файла
     environment:
+      # Передаём 0.0.0.0 в MonitoringApplication, чтобы сервер слушал не только localhost,
+      # но и принимал запросы от соседнего контейнера Prometheus по внутренней сети Docker
       APP_HOST: 0.0.0.0
-    entrypoint: ["java", "-jar", "/app/auto-service.jar"]
+    entrypoint: ["java", "-jar", "/app/auto-service.jar"] # Команда запуска нашего сервера
     ports:
+      # Пробрасываем порт 8086 на наш компьютер (для отправки POST /orders и проверки GET /metrics)
       - "127.0.0.1:8086:8086"
     volumes:
+      # Подключаем (монтируем) скомпилированный jar-файл с нашего компьютера внутрь контейнера
       - type: bind
-        source: ./target/auto-service-1.0-SNAPSHOT.jar
-        target: /app/auto-service.jar
-        read_only: true
+        source: ./target/auto-service-1.0-SNAPSHOT.jar # Откуда берём файл на компьютере
+        target: /app/auto-service.jar                  # Куда кладём внутри контейнера
+        read_only: true                                # Только для чтения (контейнер не сможет менять файл)
         bind:
-          create_host_path: false
+          create_host_path: false                      # Не создавать пустую папку, если jar ещё не собран
 
+  # 2. PROMETHEUS (сборщик и база данных метрик)
   prometheus:
     image: prom/prometheus:v3.13.5
     ports:
+      # Открываем веб-интерфейс самого Prometheus на порту 9090
       - "127.0.0.1:9090:9090"
     volumes:
+      # СВЯЗЬ С APP: подключаем конфиг, где указано ходить на http://app:8086/metrics и забирать цифры
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # Подключаем постоянное хранилище, чтобы собранная история метрик не стиралась при перезапуске
       - prometheus-data:/prometheus
     depends_on:
+      # Запускаем Prometheus только после старта нашего Java-приложения
       - app
 
+  # 3. GRAFANA (визуализация и дашборды)
   grafana:
     image: grafana/grafana:13.3.1
     environment:
+      # Отключаем экран логина и пароля — пускаем сразу на дашборд в режиме просмотра
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      # Отключаем отправку фоновой статистики самой Grafana
       GF_ANALYTICS_REPORTING_ENABLED: "false"
     ports:
+      # Открываем веб-интерфейс Grafana в браузере по адресу http://127.0.0.1:3000
       - "127.0.0.1:3000:3000"
     volumes:
+      # СВЯЗЬ С PROMETHEUS (provisioning): здесь лежит конфиг со ссылкой http://prometheus:9090,
+      # благодаря которому Grafana при старте сама подключается к контейнеру prometheus
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      # ПОДКЛЮЧЕНИЕ ДАШБОРДА: передаём готовый файл autoservice.json с настроенными графиками
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      # Постоянное хранилище для внутренних настроек Grafana
       - grafana-data:/var/lib/grafana
     depends_on:
+      # Запускаем Grafana только после того, как поднимется Prometheus
       - prometheus
 
+# Объявление постоянных томов (хранилищ данных), которые сохраняются между перезапусками контейнеров
 volumes:
   prometheus-data:
   grafana-data:

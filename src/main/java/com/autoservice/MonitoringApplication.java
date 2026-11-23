@@ -15,13 +15,11 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
-import java.util.regex.Pattern;
 
 public class MonitoringApplication {
 
     private static final Logger log = LoggerFactory.getLogger(MonitoringApplication.class);
     private static final int PORT = 8086;
-    private static final Pattern ORDER_ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
     private static final String TEXT = "text/plain; charset=utf-8";
 
     public static void main(String[] args) throws IOException {
@@ -30,10 +28,10 @@ public class MonitoringApplication {
         PrometheusMeterRegistry registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
         RepairService service = new RepairService(new InMemoryRepairRepository(), registry);
 
-        server.createContext("/metrics", exchange -> {
+        server.createContext("/metrics", exchange -> { // регистриуем маршрут exchange - все что прислал клиент
             try (exchange) {
                 if (matches(exchange, "/metrics", "GET")) {
-                    send(exchange, 200, "text/plain; version=0.0.4; charset=utf-8", registry.scrape());
+                    send(exchange, 200, "text/plain; version=0.0.4; charset=utf-8", registry.scrape()); // будет обходить весь реестр метрик, собирать актуальные значения со всех счетчиков и давать текст
                 }
             }
         });
@@ -50,10 +48,9 @@ public class MonitoringApplication {
     }
 
     private static void createOrder(HttpExchange exchange, RepairService service) throws IOException {
-        String id = new String(exchange.getRequestBody().readNBytes(65), StandardCharsets.UTF_8);
-        // Для демонстрации данные клиента и машины фиксированы. Запрос задаёт только номер заказа.
+        String id = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         RepairOrder order = null;
-        if (ORDER_ID.matcher(id).matches()) {
+        if (!id.isBlank()) {
             Car car = new Car("c1", "Toyota", "A123BC");
             Customer customer = new Customer("u1", "Иванов", "89001112233");
             order = new RepairOrder(id, car, customer, "Замена масла и фильтра");

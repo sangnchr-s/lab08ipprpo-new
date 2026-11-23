@@ -24,13 +24,24 @@ public class RepairService {
         this(repairRepository, new SimpleMeterRegistry());
     }
 
-    public RepairService(RepairRepository repairRepository, MeterRegistry registry) {
+    public RepairService(RepairRepository repairRepository, MeterRegistry registry) { // MeterRegistry registry - реестр куда все классы программы записывают свою метрики 
         this.repairRepository = repairRepository;
-        operations = registry.counter("application.operations");
-        successfulOperations = registry.counter("application.operations.success");
-        failedOperations = registry.counter("application.operations.error");
-        successfulOrders = registry.counter("autoservice.orders", "result", "success");
-        failedOrders = registry.counter("autoservice.orders", "result", "error");
+        // В библиотеке Micrometer создание счётчика разделено на два этапа: сначала ты собираешь черновик с настройками, а затем превращаешь его в рабочий счётчик.
+        operations = Counter.builder("application.operations") // создаем черновик с настройкаим и в него по цепочке слаживаю парметры счетчика 
+                .description("Все попытки создать заказ, включая ошибки.") // описание: что именно он будет считать 
+                .register(registry); // берет все настройки из черновика, создает объект типа Counter и записывает в переменную operations
+        successfulOperations = Counter.builder("application.operations.success")
+                .description("Попытки, после которых заказ сохранился.")
+                .register(registry);
+        failedOperations = Counter.builder("application.operations.error")
+                .description("Попытки создания заказа, завершившиеся ошибкой.")
+                .register(registry);
+        // тут мы добавляем два счетчика с одним и тем же именем, но с разными тегами
+        var ordersByResult = Counter.builder("autoservice.orders")
+                .description("Попытки создать заказ автосервиса по результату: success или error.")
+                .withRegistry(registry);
+        successfulOrders = ordersByResult.withTag("result", "success");
+        failedOrders = ordersByResult.withTag("result", "error");
     }
 
     public RepairOrder createOrder(RepairOrder order) {
