@@ -15,7 +15,6 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
-import java.util.Objects;
 import java.util.regex.Pattern;
 
 public class MonitoringApplication {
@@ -26,22 +25,11 @@ public class MonitoringApplication {
     private static final String TEXT = "text/plain; charset=utf-8";
 
     public static void main(String[] args) throws IOException {
-        String orderForm;
-        try (var page = Objects.requireNonNull(MonitoringApplication.class.getResourceAsStream("/order-form.html"))) {
-            orderForm = new String(page.readAllBytes(), StandardCharsets.UTF_8);
-        }
         String host = System.getenv().getOrDefault("APP_HOST", "127.0.0.1");
         HttpServer server = HttpServer.create(new InetSocketAddress(host, PORT), 0);
         PrometheusMeterRegistry registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
         RepairService service = new RepairService(new InMemoryRepairRepository(), registry);
 
-        server.createContext("/", exchange -> {
-            try (exchange) {
-                if (matches(exchange, "/", "GET")) {
-                    send(exchange, 200, "text/html; charset=utf-8", orderForm);
-                }
-            }
-        });
         server.createContext("/metrics", exchange -> {
             try (exchange) {
                 if (matches(exchange, "/metrics", "GET")) {
