@@ -10,7 +10,7 @@
     <packaging>jar</packaging>
 
     <name>Auto Service</name>
-    <description>Система автосервиса: ЛР №6, мониторинг в Prometheus и Grafana</description>
+    <description>Система автосервиса: ЛР №7, внешние настройки и расписание обслуживания</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

@@ -7,6 +7,7 @@ public class RepairOrder {
     private final Customer customer;
     private final String description;
     private RepairStatus repairStatus;
+    private ServiceSlot serviceSlot;
     private boolean completed;
     private boolean issued;
 
@@ -38,6 +39,14 @@ public class RepairOrder {
 
     public RepairStatus getRepairStatus() {
         return repairStatus;
+    }
+
+    public ServiceSlot getServiceSlot() {
+        return serviceSlot;
+    }
+
+    public void assignServiceSlot(ServiceSlot slot) {
+        this.serviceSlot = slot;
     }
 
     public boolean isCompleted() {

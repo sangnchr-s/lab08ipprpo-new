@@ -4,6 +4,7 @@ import com.autoservice.model.RepairOrder;
 import com.autoservice.repository.RepairRepository;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public class DatabaseRepairRepository implements RepairRepository {
@@ -18,5 +19,10 @@ public class DatabaseRepairRepository implements RepairRepository {
     @Override
     public RepairOrder findById(String id) {
         return orders.get(id);
+    }
+
+    @Override
+    public List<RepairOrder> findAll() {
+        return List.copyOf(orders.values());
     }
 }

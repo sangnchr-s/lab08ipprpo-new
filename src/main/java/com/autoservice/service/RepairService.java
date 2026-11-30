@@ -9,11 +9,14 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Instant;
+
 public class RepairService {
 
     private static final Logger log = LoggerFactory.getLogger(RepairService.class);
 
     private final RepairRepository repairRepository;
+    private final ServiceSchedule schedule;
     private final Counter operations;
     private final Counter successfulOperations;
     private final Counter failedOperations;
@@ -26,7 +29,12 @@ public class RepairService {
 
     // MeterRegistry registry - реестр куда все классы программы записывают свою метрики
     public RepairService(RepairRepository repairRepository, MeterRegistry registry) {
+        this(repairRepository, registry, null);
+    }
+
+    public RepairService(RepairRepository repairRepository, MeterRegistry registry, ServiceSchedule schedule) {
         this.repairRepository = repairRepository;
+        this.schedule = schedule;
         // В библиотеке Micrometer создание счётчика разделено на два этапа:
         // сначала ты собираешь черновик с настройками, а затем превращаешь его в рабочий счётчик.
         // создаем черновик с настройкаим и в него по цепочке слаживаю парметры счетчика
@@ -50,8 +58,12 @@ public class RepairService {
     }
 
     public RepairOrder createOrder(RepairOrder order) {
+        return createOrder(order, Instant.now());
+    }
+
+    public synchronized RepairOrder createOrder(RepairOrder order, Instant start) {
         try {
-            RepairOrder createdOrder = saveNewOrder(order);
+            RepairOrder createdOrder = saveNewOrder(order, start);
             successfulOperations.increment();
             successfulOrders.increment();
             return createdOrder;
@@ -64,7 +76,7 @@ public class RepairService {
         }
     }
 
-    private RepairOrder saveNewOrder(RepairOrder order) {
+    private RepairOrder saveNewOrder(RepairOrder order, Instant start) {
         if (order == null || order.getCar() == null) {
             log.error("Ошибка создания заказа: не указан заказ или автомобиль");
             throw new IllegalArgumentException("Заказ и автомобиль должны быть указаны");
@@ -76,12 +88,15 @@ public class RepairService {
             throw new IllegalStateException("Заказ уже существует: " + order.getId());
         }
 
+        if (schedule != null) {
+            order.assignServiceSlot(schedule.findFreeSlot(start, repairRepository.findAll()));
+        }
         repairRepository.save(order);
         log.info("Заказ {} успешно создан", order.getId());
         return order;
     }
 
-    public void acceptCar(String orderId) {
+    public synchronized void acceptCar(String orderId) {
         RepairOrder order = requireOrder(orderId);
         if (order.isCompleted()) {
             throw new IllegalStateException("Нельзя принять автомобиль: заказ уже завершён");
@@ -93,7 +108,7 @@ public class RepairService {
         repairRepository.save(order);
     }
 
-    public void changeRepairStatus(String orderId, RepairStatus newStatus) {
+    public synchronized void changeRepairStatus(String orderId, RepairStatus newStatus) {
         RepairOrder order = requireOrder(orderId);
         if (order.isCompleted()) {
             throw new IllegalStateException("Нельзя менять статус: заказ уже завершён");
@@ -103,7 +118,7 @@ public class RepairService {
     }
 
 
-    public void completeOrder(String orderId) {
+    public synchronized void completeOrder(String orderId) {
         RepairOrder order = requireOrder(orderId);
         if (order.isCompleted()) {
             throw new IllegalStateException("Заказ уже завершён");
@@ -115,7 +130,7 @@ public class RepairService {
         repairRepository.save(order);
     }
 
-    public void issueCar(String orderId) {
+    public synchronized void issueCar(String orderId) {
         RepairOrder order = requireOrder(orderId);
         if (!order.isCompleted()) {
             throw new IllegalStateException("Нельзя выдать автомобиль: заказ ещё не завершён");
@@ -124,7 +139,7 @@ public class RepairService {
         repairRepository.save(order);
     }
 
-    public RepairOrder getOrder(String orderId) {
+    public synchronized RepairOrder getOrder(String orderId) {
         return requireOrder(orderId);
     }
 

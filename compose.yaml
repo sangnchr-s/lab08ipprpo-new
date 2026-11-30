@@ -1,4 +1,4 @@
-name: ipprpo-lab06 # Имя всего проекта в Docker (автоматически объединяет все 3 контейнера в одну общую сеть)
+name: ipprpo-lab07
 
 services:
   # 1. НАШЕ JAVA-ПРИЛОЖЕНИЕ (источник метрик)
@@ -8,11 +8,14 @@ services:
       # Передаём 0.0.0.0 в MonitoringApplication, чтобы сервер слушал не только localhost,
       # но и принимал запросы от соседнего контейнера Prometheus по внутренней сети Docker
       APP_HOST: 0.0.0.0
+      APP_CONFIG: /app/config/${APP_ENV:-dev}.properties
+      AUTOSERVICE_STATUS_KEY: ${AUTOSERVICE_STATUS_KEY:?Укажите учебный ключ в окружении или .env}
     entrypoint: ["java", "-jar", "/app/auto-service.jar"] # Команда запуска нашего сервера
     ports:
       # Пробрасываем порт 8086 на наш компьютер (для отправки POST /orders и проверки GET /metrics)
       - "127.0.0.1:8086:8086"
     volumes:
+      - ./config:/app/config:ro
       # Подключаем (монтируем) скомпилированный jar-файл с нашего компьютера внутрь контейнера
       - type: bind
         source: ./target/auto-service-1.0-SNAPSHOT.jar # Откуда берём файл на компьютере

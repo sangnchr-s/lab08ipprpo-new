@@ -26,4 +26,9 @@ public class InMemoryRepairRepository implements RepairRepository {
         }
         return null;
     }
+
+    @Override
+    public List<RepairOrder> findAll() {
+        return List.copyOf(orders);
+    }
 }
