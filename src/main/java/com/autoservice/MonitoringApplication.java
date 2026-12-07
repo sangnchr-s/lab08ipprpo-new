@@ -31,36 +31,57 @@ public class MonitoringApplication {
     private static final String STATUS_KEY = "AUTOSERVICE_STATUS_KEY";
 
     public static void main(String[] args) throws IOException {
-        ApplicationConfig config;
-        StatusAccess statusAccess;
-        try {
-            if (args.length > 1 || (args.length == 1
-                    && !args[0].equals("--check-config") && !args[0].equals("--demo"))) {
-                throw new IllegalArgumentException("Допустимые параметры запуска: --check-config и --demo");
-            }
-            config = ApplicationConfig.load(System.getProperty("app.config"), System.getenv("APP_CONFIG"));
-            log.info("Конфигурация загружена. Окружение {}, рабочих постов {}, длительность слота {} мин.",
-                    config.environment(), config.workPosts(), config.slotMinutes());
-            if (args.length == 1 && args[0].equals("--check-config")) {
-                return;
-            }
-            statusAccess = new StatusAccess(System.getenv(STATUS_KEY));
-        } catch (IllegalArgumentException exception) {
-            log.error("Ошибка конфигурации: {}", exception.getMessage());
+        String mode = parseMode(args);
+        if (mode == null) {
             System.exit(2);
             return;
         }
 
-        if (args.length == 1) {
-            var registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
-            try {
-                runDemo(config, newRepairService(config, registry), statusAccess);
-            } finally {
-                registry.close();
+        ApplicationConfig config;
+        try {
+            config = ApplicationConfig.load(System.getProperty("app.config"), System.getenv("APP_CONFIG"));
+            log.info("Версия приложения: {}. Окружение: {}, рабочих постов: {}, длительность слота: {} мин.",
+                    applicationVersion(), config.environment(), config.workPosts(), config.slotMinutes());
+            if (mode.equals("--check-config")) {
+                return;
             }
-            return;
+            if (mode.equals("--demo")) {
+                executeDemo(config, System.getenv(STATUS_KEY));
+                return;
+            }
+            StatusAccess statusAccess = new StatusAccess(System.getenv(STATUS_KEY));
+            startServer(config, statusAccess);
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            log.error("Ошибка запуска приложения: {}", exception.getMessage());
+            System.exit(2);
         }
-        startServer(config, statusAccess);
+    }
+
+    static String applicationVersion() {
+        String version = MonitoringApplication.class.getPackage().getImplementationVersion();
+        return version != null && !version.isBlank() ? version : "1.0-SNAPSHOT";
+    }
+
+    static void executeDemo(ApplicationConfig config, String statusKey) {
+        var registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+        try {
+            RepairService service = newRepairService(config, registry);
+            runDemo(config, service, statusKey, registry);
+        } finally {
+            registry.close();
+        }
+    }
+
+    private static String parseMode(String[] args) {
+        if (args.length == 0) {
+            return "--demo";
+        }
+        if (args.length == 1 && (args[0].equals("--check-config")
+                || args[0].equals("--demo") || args[0].equals("--server"))) {
+            return args[0];
+        }
+        log.error("Ошибка конфигурации: Допустимые параметры запуска: --check-config, --demo и --server");
+        return null;
     }
 
     private static RepairService newRepairService(ApplicationConfig config, PrometheusMeterRegistry registry) {
@@ -152,33 +173,61 @@ public class MonitoringApplication {
         send(exchange, 200, TEXT, "Статус заказа " + id + " изменён на " + status + "\n");
     }
 
-    private static void runDemo(ApplicationConfig config, RepairService service, StatusAccess statusAccess) {
+    private static void runDemo(ApplicationConfig config, RepairService service,
+                                String statusKey, PrometheusMeterRegistry registry) {
         Instant start = Instant.parse("2030-06-01T09:00:00Z");
-        for (int attempt = 1; attempt <= 4; attempt++) {
-            RepairOrder order;
-            try {
-                order = service.createOrder(demoOrder("demo-" + attempt), start);
-            } catch (IllegalStateException exception) {
-                if (attempt <= config.workPosts()) {
-                    throw exception;
-                }
-                log.info("Запись demo-{} отклонена. {}", attempt, exception.getMessage());
-                break;
-            }
-            if (attempt > config.workPosts()) {
-                throw new IllegalStateException("Число записей превысило количество рабочих постов");
+        for (int post = 1; post <= config.workPosts(); post++) {
+            RepairOrder order = service.createOrder(demoOrder("demo-" + post), start);
+            var slot = order.getServiceSlot();
+            long actualMinutes = ChronoUnit.MINUTES.between(slot.start(), slot.end());
+            if (slot.post() != post || actualMinutes != config.slotMinutes()) {
+                throw new IllegalStateException("Некорректный слот для записи " + order.getId());
             }
             log.info("{}", describeOrder(order));
         }
 
+        String overflowId = "demo-" + (config.workPosts() + 1);
         try {
-            statusAccess.changeStatus(service, "demo-1", RepairStatus.DONE, null);
-            throw new IllegalStateException("Статус изменён без ключа доступа");
-        } catch (SecurityException exception) {
-            log.info("{}", exception.getMessage());
+            service.createOrder(demoOrder(overflowId), start);
+            throw new IllegalStateException("Ожидался отказ при отсутствии свободных постов");
+        } catch (IllegalStateException exception) {
+            if (!exception.getMessage().contains("Нет свободных рабочих постов")) {
+                throw exception;
+            }
+            log.info("Запись {} отклонена (все {} постов заняты): {}",
+                    overflowId, config.workPosts(), exception.getMessage());
         }
-        statusAccess.changeStatus(service, "demo-1", RepairStatus.DONE, System.getenv(STATUS_KEY));
-        log.info("Статус заказа demo-1 после проверки ключа: {}", service.getOrder("demo-1").getRepairStatus());
+
+        Instant nextStart = start.plus(config.slotMinutes(), ChronoUnit.MINUTES);
+        RepairOrder nextOrder = service.createOrder(demoOrder("demo-next"), nextStart);
+        if (nextOrder.getServiceSlot().post() != 1) {
+            throw new IllegalStateException("После окончания слота должен освободиться первый пост");
+        }
+        log.info("Запись после окончания слота: {}", describeOrder(nextOrder));
+
+        double total = registry.get("application.operations").counter().count();
+        double success = registry.get("application.operations.success").counter().count();
+        double errors = registry.get("application.operations.error").counter().count();
+        int expectedSuccess = config.workPosts() + 1;
+        if (total != expectedSuccess + 1 || success != expectedSuccess || errors != 1.0) {
+            throw new IllegalStateException("Несоответствие счётчиков операций после выполнения сценария");
+        }
+
+        if (statusKey != null && !statusKey.isBlank()) {
+            StatusAccess statusAccess = new StatusAccess(statusKey);
+            try {
+                statusAccess.changeStatus(service, "demo-1", RepairStatus.DONE, null);
+                throw new IllegalStateException("Статус изменён без ключа доступа");
+            } catch (SecurityException exception) {
+                log.info("{}", exception.getMessage());
+            }
+            statusAccess.changeStatus(service, "demo-1", RepairStatus.DONE, statusKey);
+            log.info("Статус заказа demo-1 после проверки ключа: {}", service.getOrder("demo-1").getRepairStatus());
+        }
+
+        log.info("Smoke-проверка пройдена: окружение={}, постов={}, длительность слота={} мин., "
+                + "создано={}, отклонено={}",
+                config.environment(), config.workPosts(), config.slotMinutes(), expectedSuccess, 1);
     }
 
     private static RepairOrder demoOrder(String id) {

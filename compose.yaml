@@ -10,7 +10,7 @@ services:
       APP_HOST: 0.0.0.0
       APP_CONFIG: /app/config/${APP_ENV:-dev}.properties
       AUTOSERVICE_STATUS_KEY: ${AUTOSERVICE_STATUS_KEY:?Укажите учебный ключ в окружении или .env}
-    entrypoint: ["java", "-jar", "/app/auto-service.jar"] # Команда запуска нашего сервера
+    entrypoint: ["java", "-jar", "/app/auto-service.jar", "--server"] # Команда запуска нашего сервера
     ports:
       # Пробрасываем порт 8086 на наш компьютер (для отправки POST /orders и проверки GET /metrics)
       - "127.0.0.1:8086:8086"

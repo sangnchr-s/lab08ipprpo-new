@@ -4,5 +4,8 @@ target/
 .DS_Store
 *.docx
 ~$*
+*.log
 /.env
 /config/local.properties
+/deploy/
+/backup/
